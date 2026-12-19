@@ -28,25 +28,30 @@ public class OverlayRenderer
         SystemScene systemScene,
         int screenW, int screenH)
     {
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 200));
-
         var sys = galaxy.CurrentSystem;
         if (sys == null)
         {
+            using var emptyPanel = CockpitPanelRenderer.Begin(
+                _spriteBatch, _pixel, _font, _titleFont, gameTime,
+                "System Map", screenW, screenH, 1000, 640,
+                "[T] or [ESC] Close");
             var msg = "No system selected";
             var sz = _titleFont.MeasureString(msg);
-            DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, msg, (screenW - sz.X) / 2f, screenH / 2f - sz.Y / 2f, Color.Gray);
+            DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, msg,
+                emptyPanel.Content.X + (emptyPanel.Content.Width - sz.X) / 2f,
+                emptyPanel.Content.Y + (emptyPanel.Content.Height - sz.Y) / 2f, Color.Gray);
             return;
         }
 
-        string title = $"System: {sys.Name}";
-        var titleSz = _titleFont.MeasureString(title);
-        DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, title, (screenW - titleSz.X) / 2f, 20, Color.Cyan);
+        string title = $"System Map - {sys.Name}";
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            title, screenW, screenH, 1000, 640,
+            "[T] or [ESC] Close");
 
-        float cx = screenW / 2f;
-        float cy = screenH / 2f + 20;
-        float margin = MathF.Min(cx, cy) - 30;
+        float cx = panel.Content.X + panel.Content.Width / 2f;
+        float cy = panel.Content.Y + panel.Content.Height / 2f;
+        float margin = MathF.Min(panel.Content.Width, panel.Content.Height) / 2f - 12f;
         float systemRadius = 0f;
         foreach (var p in sys.Planets)
             if (p.OrbitRadius > systemRadius) systemRadius = p.OrbitRadius;
@@ -114,7 +119,7 @@ public class OverlayRenderer
         }
 
         // Quest targets
-        float qy = screenH - 60;
+        float qy = panel.Content.Bottom - 52;
         foreach (var quest in galaxy.ActiveQuests)
         {
             if (quest.ObjectiveType == "travel" && quest.TargetSystem == sys.Id)
@@ -124,9 +129,6 @@ public class OverlayRenderer
             }
         }
 
-        string hint = "[T] or [ESC] Close";
-        var hintSz = _font.MeasureString(hint);
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, hint, screenW - hintSz.X - 20, screenH - 30, Color.Gray * 0.7f);
     }
 
     public void DrawGalaxyMapOverlay(
@@ -134,12 +136,10 @@ public class OverlayRenderer
         Dictionary<string, List<AttackState>> activeAttacks,
         int screenW, int screenH)
     {
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 200));
-
-        string title = "Galaxy Map";
-        var titleSz = _titleFont.MeasureString(title);
-        DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, title, (screenW - titleSz.X) / 2f, 20, Color.Cyan);
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            "Galaxy Map", screenW, screenH, 1000, 640,
+            "[G] or [ESC] Close");
 
         float minX = float.MaxValue, maxX = float.MinValue;
         float minY = float.MaxValue, maxY = float.MinValue;
@@ -153,14 +153,14 @@ public class OverlayRenderer
 
         float rangeX = maxX - minX + 400;
         float rangeY = maxY - minY + 400;
-        float mapAreaW = screenW - 80;
-        float mapAreaH = screenH - 120;
+        float mapAreaW = panel.Content.Width - 20;
+        float mapAreaH = panel.Content.Height - 20;
         float mapScale = MathF.Min(mapAreaW / rangeX, mapAreaH / rangeY) * 0.9f;
 
         float cx = (minX + maxX) / 2f;
         float cy2 = (minY + maxY) / 2f;
-        float originX = screenW / 2f;
-        float originY = screenH / 2f + 10;
+        float originX = panel.Content.X + panel.Content.Width / 2f;
+        float originY = panel.Content.Y + panel.Content.Height / 2f;
 
         // Connection lines
         var drawn = new HashSet<(string, string)>();
@@ -241,8 +241,8 @@ public class OverlayRenderer
         DrawUtils.DrawCircle(_spriteBatch, _pixel, plx, ply2, 7f, Color.White);
 
         // Legend
-        float legX = 20;
-        float legY = screenH - 80;
+        float legX = panel.Content.X + 8;
+        float legY = panel.Content.Bottom - 58;
         DrawUtils.DrawSpacedText(_spriteBatch, _font, "Blockaded route  ---", legX, legY, new Color(200, 30, 30));
         DrawUtils.DrawSpacedText(_spriteBatch, _font, "Quest target  O", legX, legY + 18, Color.Gold);
         DrawUtils.DrawSpacedText(_spriteBatch, _font, "Current system  O", legX, legY + 36, Color.Yellow);
@@ -250,30 +250,19 @@ public class OverlayRenderer
         // AI status
         string aiInfo = $"AI [{routeManager.Difficulty}]  Blockades: {routeManager.CountBlocked}/{routeManager.MaxBlocked}";
         var aiSz = _font.MeasureString(aiInfo);
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, aiInfo, screenW - aiSz.X - 20, 50, new Color(255, 150, 100));
-
-        string hint = "[G] or [ESC] Close";
-        var hintSz = _font.MeasureString(hint);
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, hint, screenW - hintSz.X - 20, screenH - 30, Color.Gray * 0.7f);
+        DrawUtils.DrawSpacedText(_spriteBatch, _font, aiInfo,
+            panel.Content.Right - aiSz.X - 8, panel.Content.Y + 8, new Color(255, 150, 100));
     }
 
-    public void DrawQuestLog(Galaxy galaxy, int questLogSelection, int screenW, int screenH)
+    public void DrawQuestLog(GameTime gameTime, Galaxy galaxy, Player player, int questLogSelection, int screenW, int screenH)
     {
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 180));
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            "Quest Log", screenW, screenH, 820, 640,
+            "[Up/Dn] Select   [Q/ESC] Close");
 
-        int panelW = 640;
-        int panelH = screenH - 80;
-        int px = (screenW - panelW) / 2;
-        int py = 40;
-
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(px, py, panelW, panelH),
-            new Color(10, 10, 30, 230));
-        int textX = px + 20;
-        int textY = py + 20;
-
-        DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, "Quest Log", textX, textY, Color.Cyan);
-        textY += 40;
+        int textX = panel.Content.X;
+        int textY = panel.Content.Y;
 
         var active = galaxy.ActiveQuests;
         if (active.Count == 0)
@@ -282,6 +271,7 @@ public class OverlayRenderer
         }
         else
         {
+            float maxTextW = panel.Content.Width - 40f;
             for (int i = 0; i < active.Count; i++)
             {
                 var q = active[i];
@@ -292,13 +282,21 @@ public class OverlayRenderer
                 DrawUtils.DrawSpacedText(_spriteBatch, _font, $"{prefix}{q.Name}", textX, textY, c);
                 textY += 22;
 
-                DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {q.Description}", textX, textY, c * 0.6f);
-                textY += 20;
+                foreach (var line in DrawUtils.WordWrap(_font, q.Description, maxTextW - 20))
+                {
+                    DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {line}", textX, textY, c * 0.6f);
+                    textY += 20;
+                }
 
-                string location = q.ObjectiveType == "travel"
-                    ? $"Target: {q.TargetSystem}"
-                    : $"Search {q.TargetSystem} for {q.TargetItem}";
-                bool objectiveMet = galaxy.IsQuestObjectiveMet(q, null!);
+                string location = q.ObjectiveType switch
+                {
+                    "travel" => $"Target: {q.TargetSystem}",
+                    "deliver" => $"Deliver to: {q.TargetSystem}",
+                    "destroy" => $"Destroy: {q.TargetItem} x{q.TargetCount} in {q.TargetSystem}",
+                    "collect" => $"Search {q.TargetSystem} for {q.TargetItem}",
+                    _ => $"Objective: {q.ObjectiveType}"
+                };
+                bool objectiveMet = galaxy.IsQuestObjectiveMet(q, player);
                 if (objectiveMet)
                     DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {location} - Objective Complete!", textX, textY, Color.Lime);
                 else
@@ -307,7 +305,6 @@ public class OverlayRenderer
             }
         }
 
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "[Up/Dn] Scroll  [Q/ESC] Close", textX, panelH + py - 30, Color.Gray * 0.6f);
     }
 
     public void DrawInventoryOverlay(
@@ -317,50 +314,56 @@ public class OverlayRenderer
         string invMsgText, float invMsgTimer,
         int screenW, int screenH)
     {
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 180));
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            "Inventory", screenW, screenH, 840, 620,
+            "[Q/E] Tab   [Up/Dn] Select   [Enter] Use / Equip   [I/ESC] Close",
+            tabBarH: 44);
 
-        int panelW = 800;
-        int panelH = 600;
-        int px = (screenW - panelW) / 2;
-        int py = (screenH - panelH) / 2;
-
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(px, py, panelW, panelH),
-            new Color(15, 15, 35, 235));
-        DrawUtils.DrawRect(_spriteBatch, _pixel, px, py, panelW, panelH, new Color(60, 60, 100));
-
-        int textX = px + 20;
-        int textY = py + 20;
-
-        DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, "Inventory", textX, textY, Color.Cyan);
-        textY += 50;
+        int textX = panel.Content.X;
+        int textY = panel.Content.Y;
 
         int cap = player.CargoCapacity;
-        if (player.OwnedUpgrades.Contains("cargo_v1")) cap = (int)(cap * 2.0f);
         int used = player.UsedCargo;
-        Color capColor = used > cap ? Color.Red : Color.Gray;
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, $"Cargo: {used}/{cap}", px + panelW - 200, py + 25, capColor);
+        Color capColor = used > cap ? Color.Red : new Color(143, 183, 255);
+
+        // Cargo readout lives in the title bar, like the mockup.
+        float statusW = 200f;
+        float statusX = panel.Bounds.Right - statusW - 20f;
+        float statusY = panel.Bounds.Y + 8f;
+        var statusRect = new Microsoft.Xna.Framework.Rectangle((int)statusX, (int)statusY, (int)statusW, 20);
+        _spriteBatch.Draw(_pixel, statusRect, new Color(10, 19, 56));
+        DrawUtils.DrawRect(_spriteBatch, _pixel, statusRect.X, statusRect.Y, statusRect.Width, statusRect.Height,
+            new Color(63, 99, 189));
+        string cargoLabel = $"CARGO {used}/{cap}";
+        var cargoSz = _font.MeasureString(cargoLabel);
+        DrawUtils.DrawSpacedText(_spriteBatch, _font, cargoLabel,
+            statusX + statusW - cargoSz.X - 8f, statusY + 3f, capColor);
+
+        var cargoBar = new Microsoft.Xna.Framework.Rectangle(
+            (int)statusX + 8, (int)statusY + 24, (int)statusW - 16, 8);
+        _spriteBatch.Draw(_pixel, cargoBar, new Color(41, 71, 143));
+        float cargoFill = cap > 0 ? Math.Clamp(used / (float)cap, 0f, 1f) : 0f;
+        if (cargoFill > 0f)
+        {
+            _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(
+                cargoBar.X, cargoBar.Y, (int)(cargoBar.Width * cargoFill), cargoBar.Height),
+                used > cap ? Color.Red : new Color(139, 240, 122) * (190f / 255f));
+        }
+        DrawUtils.DrawRect(_spriteBatch, _pixel, cargoBar.X, cargoBar.Y, cargoBar.Width, cargoBar.Height,
+            new Color(63, 99, 189));
+
         if (used > cap)
         {
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "OVERWEIGHT!", px + panelW - 200, py + 45, Color.Red);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, "OVERWEIGHT!",
+                statusX, statusY + 34f, Color.Red);
         }
 
-        // Tabs
         string[] tabs = { "Quest Items", "Resources", "Equipment", "Upgrades", "Consumables" };
-        float tabX = textX;
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            Color tc = i == inventoryTab ? Color.Yellow : Color.Gray;
-            string tPrefix = i == inventoryTab ? "[ " : "  ";
-            string tSuffix = i == inventoryTab ? " ]" : "  ";
-            var sz = _font.MeasureString(tabs[i]);
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, tPrefix + tabs[i] + tSuffix, tabX, textY, tc);
-            tabX += sz.X + 30;
-        }
-        textY += 40;
+        CockpitPanelRenderer.DrawTabs(_spriteBatch, _pixel, _font, panel.TabBar, tabs, inventoryTab);
 
         var pos = new Vector2(textX, textY);
-        float rightX = px + panelW - 20;
+        float rightX = panel.Content.Right;
 
         switch (inventoryTab)
         {
@@ -377,7 +380,7 @@ public class OverlayRenderer
             float msgW = 300f;
             float msgH = 40f;
             float msgX = (screenW - msgW) / 2f;
-            float msgY = py + panelH + 30f;
+            float msgY = panel.Bounds.Bottom + 24f;
             _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle((int)msgX, (int)msgY, (int)msgW, (int)msgH),
                 new Color(0, 0, 0, 200));
             var msgLabelSz = _font.MeasureString(invMsgText);
@@ -397,8 +400,12 @@ public class OverlayRenderer
         for (int i = 0; i < player.QuestItems.Count; i++)
         {
             var entry = player.QuestItems[i];
+            var row = new Microsoft.Xna.Framework.Rectangle(
+                (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 24);
+            CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, false, i % 2 == 1);
+
             string label = $"{entry.Id.Replace('_', ' ')} x{entry.Quantity}";
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, label, pos.X, textY, Color.Wheat);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, label, pos.X + 10, textY, Color.Wheat);
             textY += 24;
         }
     }
@@ -412,8 +419,13 @@ public class OverlayRenderer
             return;
         }
 
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "Item                          Qty    Value", pos.X, textY, Color.Gray * 0.6f);
-        textY += 24;
+        var header = new Microsoft.Xna.Framework.Rectangle(
+            (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 26);
+        CockpitPanelRenderer.DrawTableHeader(_spriteBatch, _pixel, header);
+        DrawUtils.DrawSpacedText(_spriteBatch, _font, "ITEM", pos.X + 10, textY + 5, new Color(143, 183, 255));
+        DrawUtils.DrawSpacedText(_spriteBatch, _font, "QTY", rightX - 150, textY + 5, new Color(143, 183, 255));
+        DrawUtils.DrawSpacedText(_spriteBatch, _font, "VALUE", rightX - 80, textY + 5, new Color(143, 183, 255));
+        textY += 30;
 
         for (int i = 0; i < player.Resources.Count; i++)
         {
@@ -421,9 +433,14 @@ public class OverlayRenderer
             var def = galaxy.FindResource(entry.Id);
             string name = def?.Name ?? entry.Id;
             int totalValue = (def?.BasePrice ?? 0) * entry.Quantity;
+
+            var row = new Microsoft.Xna.Framework.Rectangle(
+                (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 24);
+            CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, false, i % 2 == 1);
+
             string line = $"{name,-30} {entry.Quantity,-5} {totalValue}cr";
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, line, pos.X, textY, Color.White * 0.9f);
-            textY += 22;
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, line, pos.X + 10, textY, Color.White * 0.9f);
+            textY += 26;
         }
     }
 
@@ -466,6 +483,11 @@ public class OverlayRenderer
                 bool isCurrent = (!string.IsNullOrEmpty(currentId) && optIds[i] == currentId);
                 string prefix = isSelected ? "> " : "  ";
                 Color c = isSelected ? Color.Yellow : (isCurrent ? Color.Lime : Color.White);
+
+                var row = new Microsoft.Xna.Framework.Rectangle(
+                    (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 24);
+                CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, isSelected, i % 2 == 1);
+
                 DrawUtils.DrawSpacedText(_spriteBatch, _font, $"{prefix}{optLabels[i]}", cx, textY, c);
                 if (isCurrent && !isSelected)
                 {
@@ -476,7 +498,6 @@ public class OverlayRenderer
             }
 
             textY += 8;
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "[Enter] Select  [ESC] Cancel", pos.X, textY, Color.Gray * 0.5f);
             return;
         }
 
@@ -494,10 +515,15 @@ public class OverlayRenderer
             bool selected = i == invSelection;
             string prefix = selected ? "> " : "  ";
             Color slotColor = selected ? Color.Yellow : Color.Gray;
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"{prefix}{slotLabel}:", pos.X, textY, slotColor);
+
+            var row = new Microsoft.Xna.Framework.Rectangle(
+                (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 24);
+            CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, selected, i % 2 == 1);
+
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"{prefix}{slotLabel}:", pos.X + 10, textY, slotColor);
             string itemLabel = filled ? equipName : "--- empty ---";
             Color itemColor = filled ? Color.Lime : Color.Gray * 0.5f;
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, itemLabel, pos.X + 130, textY, itemColor);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, itemLabel, pos.X + 140, textY, itemColor);
 
             if (selected)
             {
@@ -523,13 +549,16 @@ public class OverlayRenderer
                 var entry = player.UnequippedEquipment[i];
                 var def = galaxy.FindEquipment(entry.Id);
                 string name = def?.Name ?? entry.Id;
-                DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {name} x{entry.Quantity}", pos.X, textY, Color.Gray * 0.6f);
+
+                var row = new Microsoft.Xna.Framework.Rectangle(
+                    (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 18);
+                CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, false, i % 2 == 1);
+
+                DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {name} x{entry.Quantity}", pos.X + 10, textY, Color.Gray * 0.6f);
                 textY += 18;
             }
         }
 
-        textY += 4;
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "[Q/E] Switch tab  |  [I] or [ESC] Close", pos.X, textY, Color.Gray * 0.5f);
     }
 
     private void DrawInventoryUpgrades(Vector2 pos, float rightX, Player player, Galaxy galaxy)
@@ -542,18 +571,23 @@ public class OverlayRenderer
             return;
         }
 
+        int rowIndex = 0;
         foreach (var upId in player.OwnedUpgrades)
         {
             var up = galaxy.AllUpgrades.FirstOrDefault(u => u.Id == upId);
             if (up == null) continue;
 
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {up.Name}", pos.X, textY, Color.Lime);
+            var row = new Microsoft.Xna.Framework.Rectangle(
+                (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), 44);
+            CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, false, rowIndex % 2 == 1);
+
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"  {up.Name}", pos.X + 10, textY, Color.Lime);
             textY += 20;
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"     {up.Description}", pos.X, textY, Color.Gray * 0.7f);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, $"     {up.Description}", pos.X + 20, textY, Color.Gray * 0.7f);
             textY += 24;
+            rowIndex++;
         }
 
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "[Q/E] Switch tab  |  [I] or [ESC] Close", pos.X, textY, Color.Gray * 0.5f);
     }
 
     private void DrawInventoryConsumables(Vector2 pos, float rightX, Player player, Galaxy galaxy, int invSelection)
@@ -574,14 +608,19 @@ public class OverlayRenderer
             string prefix = selected ? "> " : "  ";
             Color itemColor = selected ? Color.Yellow : Color.White;
             string label = $"{prefix}{name} x{entry.Quantity}";
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, label, pos.X, textY, itemColor);
+
+            var row = new Microsoft.Xna.Framework.Rectangle(
+                (int)pos.X, (int)textY - 2, (int)(rightX - pos.X), selected ? 38 : 24);
+            CockpitPanelRenderer.DrawRowBackground(_spriteBatch, _pixel, row, selected, i % 2 == 1);
+
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, label, pos.X + 10, textY, itemColor);
 
             if (selected && def != null)
             {
                 string hint = "[Enter] Use";
                 var hintSz = _font.MeasureString(hint);
-                DrawUtils.DrawSpacedText(_spriteBatch, _font, hint, rightX - hintSz.X, textY, Color.Lime * 0.7f);
-                DrawUtils.DrawSpacedText(_spriteBatch, _font, def.Description, pos.X + 20, textY + 22, Color.Gray * 0.7f);
+                DrawUtils.DrawSpacedText(_spriteBatch, _font, hint, rightX - hintSz.X - 8, textY, Color.Lime * 0.7f);
+                DrawUtils.DrawSpacedText(_spriteBatch, _font, def.Description, pos.X + 30, textY + 22, Color.Gray * 0.7f);
             }
 
             textY += selected ? 40 : 24;
@@ -592,46 +631,22 @@ public class OverlayRenderer
         List<GalacticBroadcast> pendingBroadcasts, GameTime gameTime,
         int broadcastScroll, int broadcastTab, int screenW, int screenH)
     {
-        float dialogW = 600f;
-        float dialogH = 400f;
-        float dx = (screenW - dialogW) / 2f;
-        float dy = (screenH - dialogH) / 2f;
-        float contentTop = dy + 60f;
-        float contentBottom = dy + dialogH - 40f;
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            "Galactic Broadcast", screenW, screenH, 900, 600,
+            "[Tab] Filter   [Up/Dn] Scroll   [ESC or B] Close",
+            tabBarH: 44);
+
+        float contentTop = panel.Content.Y + 4f;
+        float contentBottom = panel.Content.Bottom - 4f;
         float contentH = contentBottom - contentTop;
 
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 180));
-
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle((int)dx, (int)dy, (int)dialogW, (int)dialogH),
-            new Color(10, 10, 30, 240));
-        DrawUtils.DrawRect(_spriteBatch, _pixel, dx, dy, dialogW, dialogH, new Color(80, 80, 140));
-
-        DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, "GALACTIC BROADCAST", dx + 20, dy + 15, Color.Gold);
-
-        // Tabs
         string[] tabs = { "All", "Empire", "Federation" };
-        float tabW = dialogW / 3f;
-        float tabY = dy + 45f;
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            Color tabColor = i == broadcastTab ? Color.White : Color.Gray * 0.5f;
-            float tabX = dx + tabW * i;
-            float tw = _font.MeasureString(tabs[i]).X;
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, tabs[i], 
-                tabX + (tabW - tw) / 2f, tabY, tabColor);
-            if (i < tabs.Length - 1)
-            {
-                float sepX = tabX + tabW;
-                DrawUtils.DrawLine(_spriteBatch, _pixel, sepX, tabY - 2f, sepX, tabY + 18f, Color.Gray * 0.3f);
-            }
-        }
-        DrawUtils.DrawLine(_spriteBatch, _pixel, dx, tabY + 20f, dx + dialogW, tabY + 20f, Color.Gray * 0.3f);
+        CockpitPanelRenderer.DrawTabs(_spriteBatch, _pixel, _font, panel.TabBar, tabs, broadcastTab);
 
         if (pendingBroadcasts.Count == 0)
         {
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "No broadcasts received.", dx + 30f, contentTop, Color.Gray);
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "[ESC or B] Close", dx + 20, dy + dialogH - 30f, Color.Gray * 0.7f);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, "No broadcasts received.", panel.Content.X + 10f, contentTop, Color.Gray);
             return;
         }
 
@@ -649,7 +664,7 @@ public class OverlayRenderer
                 lines.Add(($"{bc.CommanderName}, {bc.CommanderTitle}", factionColor * 0.8f, false));
 
             string msg = DrawUtils.SanitizeText(bc.Message);
-            float wrapW = dialogW - 60f;
+            float wrapW = panel.Content.Width - 40f;
             float spaceW = 8f;
             var words = msg.Split(' ');
             string curLine = "";
@@ -722,11 +737,11 @@ public class OverlayRenderer
         var prevScissor = _spriteBatch.GraphicsDevice.ScissorRectangle;
         var rs = new RasterizerState { ScissorTestEnable = true };
         _spriteBatch.GraphicsDevice.ScissorRectangle = new Microsoft.Xna.Framework.Rectangle(
-            (int)dx, (int)contentTop, (int)dialogW, (int)(contentBottom - contentTop));
+            panel.Bounds.X + 2, (int)contentTop, panel.Bounds.Width - 4, (int)(contentBottom - contentTop));
         _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, null, null, rs);
 
         float sy = contentTop - clampedScroll;
-        float textX = dx + 30f;
+        float textX = panel.Content.X + 10f;
 
         foreach (var l in lines)
         {
@@ -746,42 +761,32 @@ public class OverlayRenderer
         _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
 
         if (clampedScroll > 0)
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "^", dx + dialogW - 25f, contentTop + 5f, Color.Gray * 0.6f);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, "^", panel.Content.Right - 12f, contentTop + 5f, Color.Gray * 0.6f);
         if (clampedScroll < maxScrollF)
-            DrawUtils.DrawSpacedText(_spriteBatch, _font, "v", dx + dialogW - 25f, contentBottom - 20f, Color.Gray * 0.6f);
-
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "[ESC or B] Close     [Tab] Filter", dx + 20, dy + dialogH - 30f, Color.Gray * 0.7f);
+            DrawUtils.DrawSpacedText(_spriteBatch, _font, "v", panel.Content.Right - 12f, contentBottom - 20f, Color.Gray * 0.6f);
     }
 
     public void DrawQuestDialog(
+        GameTime gameTime,
         QuestDialog? currentQuestDialog, ref List<string> wrappedLines,
         ref int questDialogScroll, int screenW, int screenH)
     {
         if (currentQuestDialog == null) return;
-        float dialogW = 600f;
-        float dialogH = 300f;
-        float dx = (screenW - dialogW) / 2f;
-        float dy = (screenH - dialogH) / 2f;
 
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 200));
-        _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle((int)dx, (int)dy, (int)dialogW, (int)dialogH),
-            new Color(10, 10, 30, 240));
-        DrawUtils.DrawRect(_spriteBatch, _pixel, dx, dy, dialogW, dialogH, new Color(80, 80, 140));
+        string title = string.IsNullOrEmpty(currentQuestDialog.Speaker)
+            ? "Quest Message"
+            : currentQuestDialog.Speaker;
+        using var panel = CockpitPanelRenderer.Begin(
+            _spriteBatch, _pixel, _font, _titleFont, gameTime,
+            title, screenW, screenH, 780, 420,
+            "[Enter/ESC/Space] Continue   [Up/Dn] Scroll");
 
-        float textX = dx + 30f;
-        float textY = dy + 20f;
-        float maxTextW = dialogW - 60f;
+        float textX = panel.Content.X;
+        float maxTextW = panel.Content.Width - 50f;
         float lineH = 22f;
 
-        if (!string.IsNullOrEmpty(currentQuestDialog.Speaker))
-        {
-            DrawUtils.DrawSpacedText(_spriteBatch, _titleFont, currentQuestDialog.Speaker, textX, textY, Color.Gold);
-            textY += 30f;
-        }
-
-        float topArea = textY;
-        float bottomArea = dy + dialogH - 35f;
+        float topArea = panel.Content.Y;
+        float bottomArea = panel.Content.Bottom - 4f;
         int maxVisible = (int)((bottomArea - topArea) / lineH);
 
         wrappedLines = DrawUtils.WordWrap(_font, currentQuestDialog.Text, maxTextW);
@@ -800,7 +805,7 @@ public class OverlayRenderer
         {
             float scrollBarH = (float)maxVisible / wrappedLines.Count * (bottomArea - topArea);
             float scrollY = topArea + (float)questDialogScroll / wrappedLines.Count * (bottomArea - topArea);
-            float scrollX = dx + dialogW - 8f;
+            float scrollX = panel.Content.Right - 8f;
             _spriteBatch.Draw(_pixel, new Microsoft.Xna.Framework.Rectangle(
                 (int)scrollX, (int)topArea, 4, (int)(bottomArea - topArea)),
                 new Color(40, 40, 60));
@@ -809,8 +814,5 @@ public class OverlayRenderer
                 new Color(140, 140, 180));
         }
 
-        DrawUtils.DrawSpacedText(_spriteBatch, _font, "[Enter/ESC/Space] Continue" +
-            (wrappedLines.Count > maxVisible ? " | Up/Down scroll" : ""),
-            dx + 20, dy + dialogH - 30f, Color.Gray * 0.7f);
     }
 }

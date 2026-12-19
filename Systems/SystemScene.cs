@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using SpaceGame.Drawing;
 using SpaceGame.Models;
 using Color = Microsoft.Xna.Framework.Color;
 using Vector2 = SpaceGame.Systems.Vector2;
@@ -1810,7 +1811,10 @@ public class SystemScene
                             {
                                 _player.Credits -= up.Cost;
                                 if (!_player.OwnedUpgrades.Contains(up.Id))
+                                {
                                     _player.OwnedUpgrades.Add(up.Id);
+                                    _player.RecalculateStats(_game.Galaxy.AllEquipment);
+                                }
                             }
                         }
                         else
@@ -1833,13 +1837,10 @@ public class SystemScene
                 var activeHere = _game.Galaxy.ActiveQuests
                     .Where(q => q.GiverSystem == _system.Id)
                     .ToList();
-                var activeTarget = _game.Galaxy.ActiveQuests
-                    .Where(q => q.TargetSystem == _system.Id &&
-                        (q.ObjectiveType == "travel" || q.ObjectiveType == "deliver"))
-                    .ToList();
-                var completable = activeHere
+                var completable = _game.Galaxy.ActiveQuests
+                    .Where(q => q.GiverSystem == _system.Id || q.TargetSystem == _system.Id)
                     .Where(q => _game.Galaxy.IsQuestObjectiveMet(q, _player))
-                    .Concat(activeTarget)
+                    .Distinct()
                     .ToList();
                 int selectableCount = available.Count + completable.Count;
                 if (selectableCount > 0)
@@ -2504,59 +2505,47 @@ public class SystemScene
         }
 
         // Game Over
-        if (_gameOver)
+        if (_gameOver && !TrainingMode)
         {
-            if (!TrainingMode)
-            {
-                // Dim overlay
-                sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-                    new Color(0, 0, 0, 200));
+            using var panel = CockpitPanelRenderer.Begin(
+                sb, pixel, font, titleFont, _game.GameTime,
+                "Game Over", screenW, screenH, 620, 340,
+                "Press ENTER to continue");
 
-                string msg = "GAME OVER";
-                var msgSize = titleFont.MeasureString(msg);
-                float msgX = (screenW - msgSize.X) / 2f;
-                float msgY = screenH * 0.35f;
-                DrawSpacedText(sb, titleFont, msg,
-                    new Microsoft.Xna.Framework.Vector2(msgX, msgY), Color.Red);
-
-                string sub = "Press ENTER to continue";
-                var subSize = font.MeasureString(sub);
-                float subX = (screenW - subSize.X) / 2f;
-                DrawSpacedText(sb, font, sub,
-                    new Microsoft.Xna.Framework.Vector2(subX, msgY + 60), Color.Gray);
-            }
+            string sub = "Signal lost - ship destroyed";
+            var subSize = font.MeasureString(sub);
+            DrawSpacedText(sb, font, sub,
+                new Microsoft.Xna.Framework.Vector2(
+                    panel.Content.X + (panel.Content.Width - subSize.X) / 2f,
+                    panel.Content.Y + 20f), Color.Gray);
         }
 
         // Fuel exchange prompt (out of fuel)
         if (_player.Fuel <= 0 && !_exploding && !_gameOver && !_docked)
         {
-            sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-                new Color(0, 0, 0, 140));
+            using var panel = CockpitPanelRenderer.Begin(
+                sb, pixel, font, titleFont, _game.GameTime,
+                "Out of Fuel", screenW, screenH, 700, 360,
+                "Emergency power reserve active");
 
-            string msg = "OUT OF FUEL";
-            var msgSize = titleFont.MeasureString(msg);
-            float msgX = (screenW - msgSize.X) / 2f;
-            DrawSpacedText(sb, titleFont, msg,
-                new Microsoft.Xna.Framework.Vector2(msgX, screenH * 0.32f), new Color(255, 200, 0));
-
-            float optY = screenH * 0.38f + 30;
+            float optY = panel.Content.Y + 24f;
             if (_player.Health > _player.MaxHealth / 4)
             {
                 string sub = "[Y] Exchange 1/4 HP for 1/4 fuel";
                 var subSize = font.MeasureString(sub);
-                float subX = (screenW - subSize.X) / 2f;
                 DrawSpacedText(sb, font, sub,
-                    new Microsoft.Xna.Framework.Vector2(subX, optY), Color.White);
-                optY += 28;
+                    new Microsoft.Xna.Framework.Vector2(
+                        panel.Content.X + (panel.Content.Width - subSize.X) / 2f, optY), Color.White);
+                optY += 34f;
             }
 
             if (_player.HasEnergyCanister)
             {
                 string sub2 = "[C] Use Energy Canister";
                 var sub2Size = font.MeasureString(sub2);
-                float sub2X = (screenW - sub2Size.X) / 2f;
                 DrawSpacedText(sb, font, sub2,
-                    new Microsoft.Xna.Framework.Vector2(sub2X, optY), Color.Orange);
+                    new Microsoft.Xna.Framework.Vector2(
+                        panel.Content.X + (panel.Content.Width - sub2Size.X) / 2f, optY), Color.Orange);
             }
         }
 
@@ -2579,15 +2568,10 @@ public class SystemScene
         // Training pause overlay
         if (_trainingPaused)
         {
-            sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-                new Color(0, 0, 0, 180));
-
-            string title = "TRAINING PAUSED";
-            var tSz = titleFont.MeasureString(title);
-            float tX = (screenW - tSz.X) / 2f;
-            float tY = screenH * 0.3f;
-            DrawSpacedText(sb, titleFont, title,
-                new Microsoft.Xna.Framework.Vector2(tX, tY), Color.Yellow);
+            using var panel = CockpitPanelRenderer.Begin(
+                sb, pixel, font, titleFont, _game.GameTime,
+                "Training Paused", screenW, screenH, 640, 420,
+                "[Up/Dn] Select   [Enter] Select   [ESC] Resume");
 
             string[] opts = { "Resume", $"Invincibility: {(_trainingInvincible ? "ON" : "OFF")}", "End Training" };
             for (int i = 0; i < opts.Length; i++)
@@ -2595,8 +2579,8 @@ public class SystemScene
                 bool sel = i == _trainingMenuSelection;
                 Color c = sel ? Color.Yellow : Color.Gray;
                 var oSz = font.MeasureString(opts[i]);
-                float oX = (screenW - oSz.X) / 2f;
-                float oY = tY + 80f + i * 36f;
+                float oX = panel.Content.X + (panel.Content.Width - oSz.X) / 2f;
+                float oY = panel.Content.Y + 28f + i * 42f;
                 if (sel)
                     DrawSpacedText(sb, titleFont, "> " + opts[i],
                         new Microsoft.Xna.Framework.Vector2(oX - oSz.X, oY), c);
@@ -2609,15 +2593,10 @@ public class SystemScene
         // Training spawn menu overlay
         if (_showEnemyList)
         {
-            sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-                new Color(0, 0, 0, 160));
-
-            string hdr = "SPAWN MENU";
-            var hSz = titleFont.MeasureString(hdr);
-            float hX = (screenW - hSz.X) / 2f;
-            float hY = screenH * 0.12f;
-            DrawSpacedText(sb, titleFont, hdr,
-                new Microsoft.Xna.Framework.Vector2(hX, hY), Color.Yellow);
+            using var panel = CockpitPanelRenderer.Begin(
+                sb, pixel, font, titleFont, _game.GameTime,
+                "Spawn Menu", screenW, screenH, 940, 660,
+                "[F1/ESC] Close   [Up/Dn] Select   [Enter] Spawn");
 
             // Build display list with section headers
             var lines = new List<(string text, bool isHeader, int? itemIndex)>();
@@ -2639,15 +2618,15 @@ public class SystemScene
             for (int i = 0; i < stationNames.Length; i++)
                 lines.Add((stationNames[i], false, enemyCount + i));
 
-            float startY = hY + 50f;
+            float startY = panel.Content.Y + 4f;
             for (int i = 0; i < lines.Count; i++)
             {
                 var (text, isHeader, itemIndex) = lines[i];
-                float y = startY + i * 24f;
+                float y = startY + i * 17f;
                 if (isHeader)
                 {
                     var sSz = font.MeasureString(text);
-                    float sX = (screenW - sSz.X) / 2f;
+                    float sX = panel.Content.X + (panel.Content.Width - sSz.X) / 2f;
                     DrawSpacedText(sb, font, text,
                         new Microsoft.Xna.Framework.Vector2(sX, y), Color.Gold);
                 }
@@ -2656,17 +2635,11 @@ public class SystemScene
                     bool selected = itemIndex.HasValue && itemIndex.Value == _trainingSpawnSelection;
                     Color c = selected ? Color.White : Color.Gray * 0.8f;
                     string prefix = selected ? "> " : "  ";
-                    float indent = 60f;
+                    float indent = panel.Content.X + 40f;
                     DrawSpacedText(sb, font, prefix + text,
                         new Microsoft.Xna.Framework.Vector2(indent, y), c);
                 }
             }
-
-            string close = "[F1] or [ESC] to close  [Enter] to spawn";
-            var cSz = font.MeasureString(close);
-            float cX = (screenW - cSz.X) / 2f;
-            DrawSpacedText(sb, font, close,
-                new Microsoft.Xna.Framework.Vector2(cX, screenH * 0.85f), Color.White * 0.5f);
         }
     }
 
@@ -3166,24 +3139,19 @@ public class SystemScene
         int screenW, int screenH, float t)
     {
         if (_game == null) return;
-        sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(0, 0, screenW, screenH),
-            new Color(0, 0, 0, 180));
 
-        int panelW = 640;
-        int panelH = screenH - 80;
-        int px = (screenW - panelW) / 2;
-        int py = (screenH - panelH) / 2;
+        using var panel = CockpitPanelRenderer.Begin(
+            sb, pixel, font, titleFont, _game.GameTime,
+            _station.Name, screenW, screenH, 940, 640,
+            "[Left/Right] Tab   [Up/Dn] Select   [Enter] Buy   [BkSp] Sell   [ESC] Undock");
 
-        sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(px, py, panelW, panelH),
-            new Color(10, 10, 30, 230));
-        DrawRect(sb, pixel, px, py, panelW, panelH, new Color(60, 60, 100));
+        int panelW = panel.Bounds.Width;
+        int panelH = panel.Bounds.Height;
+        int px = panel.Bounds.X;
+        int py = panel.Bounds.Y;
 
-        int textX = px + 20;
-        int textY = py + 20;
-
-        DrawSpacedText(sb, titleFont, $"{_station.Name}",
-            new Microsoft.Xna.Framework.Vector2(textX, textY), Color.Cyan);
-        textY += 40;
+        int textX = panel.Content.X;
+        int textY = panel.Content.Y;
 
         DrawSpacedText(sb, font, $"Credits: {_player.Credits}  |  Cargo: {_player.UsedCargo}/{_player.CargoCapacity}",
             new Microsoft.Xna.Framework.Vector2(textX, textY), Color.Yellow);
@@ -3250,19 +3218,10 @@ public class SystemScene
 
         // Tab bar
         string[] tabs = { "Market", "Upgrades", "Quests", "News" };
-        int tabX = textX;
-        int tabPadding = 12;
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            Color tc = i == _dockedTab ? Color.White : Color.Gray * 0.5f;
-            Color bg = i == _dockedTab ? new Color(40, 40, 70) : Color.Transparent;
-            var sz = font.MeasureString(tabs[i]);
-            int tabW = (int)sz.X + tabPadding * 2;
-            sb.Draw(pixel, new Microsoft.Xna.Framework.Rectangle(tabX, textY, tabW, (int)sz.Y + 6), bg);
-            DrawSpacedText(sb, font, tabs[i],
-                new Microsoft.Xna.Framework.Vector2(tabX + (tabW - (int)sz.X) / 2f, textY + 3), tc);
-            tabX += tabW + 6;
-        }
+        CockpitPanelRenderer.DrawTabs(
+            sb, pixel, font,
+            new Microsoft.Xna.Framework.Rectangle(panel.Content.X, textY, panel.Content.Width, 30),
+            tabs, _dockedTab);
         textY += 40;
 
         // Tab content
@@ -3275,9 +3234,6 @@ public class SystemScene
         else
             DrawNewsTab(sb, pixel, font, titleFont, textX, textY, panelW, panelH, screenW, screenH, px, py);
 
-        string foot = "[Left/Right] Tab  [Up/Dn] Select  [Enter] Buy  [BkSp] Sell  [ESC] Undock";
-        DrawSpacedText(sb, font, foot,
-            new Microsoft.Xna.Framework.Vector2(textX, screenH - py - 30), Color.Gray * 0.7f);
     }
 
     private void DrawMarketTab(SpriteBatch sb, Texture2D pixel, SpriteFont font, SpriteFont titleFont,
@@ -3608,12 +3564,10 @@ public class SystemScene
         var activeHere = _game.Galaxy.ActiveQuests
             .Where(q => q.GiverSystem == _system.Id)
             .ToList();
-        var activeTarget = _game.Galaxy.ActiveQuests
-            .Where(q => q.ObjectiveType == "travel" && q.TargetSystem == _system.Id)
-            .ToList();
-        var completable = activeHere
+        var completable = _game.Galaxy.ActiveQuests
+            .Where(q => q.GiverSystem == _system.Id || q.TargetSystem == _system.Id)
             .Where(q => _game.Galaxy.IsQuestObjectiveMet(q, _player))
-            .Concat(activeTarget)
+            .Distinct()
             .ToList();
         var inProgress = activeHere
             .Where(q => !_game.Galaxy.IsQuestObjectiveMet(q, _player))
@@ -3667,9 +3621,14 @@ public class SystemScene
                 DrawSpacedText(sb, font, $"  {q.Name}",
                     new Microsoft.Xna.Framework.Vector2(textX, textY), Color.White * 0.5f);
                 textY += 18;
-                string status = q.ObjectiveType == "travel"
-                    ? $"Travel to {q.TargetSystem}"
-                    : $"Find {q.TargetItem} in {q.TargetSystem}";
+                string status = q.ObjectiveType switch
+                {
+                    "travel" => $"Travel to {q.TargetSystem}",
+                    "deliver" => $"Deliver resources to {q.TargetSystem}",
+                    "destroy" => $"Destroy {q.TargetItem} ({q.TargetCount}) in {q.TargetSystem}",
+                    "collect" => $"Find {q.TargetItem} in {q.TargetSystem}",
+                    _ => $"Objective: {q.ObjectiveType}"
+                };
                 textY = WrapAndDraw(sb, font, status, textX + 16, textY,
                     maxBodyW - 16, Color.White * 0.3f, 14);
                 textY += 22;

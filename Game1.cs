@@ -301,9 +301,9 @@ public class Game1 : Game
             _player.Consumables = data.Consumables.Select(r => new InventoryEntry { Id = r.Id, Quantity = r.Quantity }).ToList();
             _player.UnequippedEquipment = data.UnequippedEquipment.Select(r => new InventoryEntry { Id = r.Id, Quantity = r.Quantity }).ToList();
             _player.Equipment = new Dictionary<string, string>(data.Equipment);
-            _player.RecalculateStats(_galaxy.AllEquipment);
             _player.BaseMaxSpeed = data.BaseMaxSpeed; _player.BaseThrust = data.BaseThrust;
             _player.BaseRotationSpeed = data.BaseRotationSpeed;
+            _player.RecalculateStats(_galaxy.AllEquipment);
 
             foreach (var sd in data.Systems)
             {
@@ -381,14 +381,25 @@ public class Game1 : Game
             RewardCredits = q.RewardCredits, RewardUpgrade = q.RewardUpgrade,
             RewardEquipment = q.RewardEquipment, GiverSystem = q.GiverSystem,
             RewardDefenseSystem = q.RewardDefenseSystem,
-            RequiredResources = new Dictionary<string, int>(q.RequiredResources)
+            RequiredResources = q.RequiredResources != null
+                ? new Dictionary<string, int>(q.RequiredResources)
+                : new Dictionary<string, int>(),
+            Dialogs = q.Dialogs?.Select(d => new QuestDialog
+            {
+                Id = d.Id,
+                Text = d.Text,
+                Speaker = d.Speaker,
+                Trigger = d.Trigger
+            }).ToList() ?? new List<QuestDialog>()
         };
     }
 
     private void NewGame()
     {
-        _player.Velocity = Vector2.Zero; _player.Angle = 0;
-        _player.Credits = 50; _player.Health = 50; _player.Fuel = _player.MaxFuel;
+        _player.Velocity = Vector2.Zero; _player.Angle = 0; _player.RotationVelocity = 0f;
+        _player.Credits = 50; _player.Health = 50; _player.MaxHealth = 50;
+        _player.MaxFuel = 100f; _player.Fuel = _player.MaxFuel; _player.ShieldHP = 0f; _player.MaxShieldHP = 0f;
+        _player.BaseMaxSpeed = 300f; _player.BaseThrust = 500f; _player.BaseRotationSpeed = 5f;
         _player.OwnedUpgrades.Clear(); _player.CompletedQuests.Clear();
         _player.Resources.Clear(); _player.QuestItems.Clear();
         _player.Consumables.Clear(); _player.UnequippedEquipment.Clear();
@@ -1039,7 +1050,6 @@ public class Game1 : Game
             if (ctrlUp) _controlsScroll--;
             if (ctrlDown) _controlsScroll++;
             if (_controlsScroll < 0) _controlsScroll = 0;
-            if (_controlsScroll > 16) _controlsScroll = 16;
         }
         else if (_currentMenu == MenuType.SystemInfo)
         {
@@ -1081,7 +1091,15 @@ public class Game1 : Game
                 {
                     var upgrade = upgrades[_menuSelection];
                     if (_player.Credits >= upgrade.Cost)
-                    { _player.Credits -= upgrade.Cost; _player.OwnedUpgrades.Add(upgrade.Id); SetStatus($"Purchased: {upgrade.Name}"); }
+                    {
+                        _player.Credits -= upgrade.Cost;
+                        if (!_player.OwnedUpgrades.Contains(upgrade.Id))
+                        {
+                            _player.OwnedUpgrades.Add(upgrade.Id);
+                            _player.RecalculateStats(_galaxy.AllEquipment);
+                        }
+                        SetStatus($"Purchased: {upgrade.Name}");
+                    }
                     else SetStatus("Not enough credits!");
                 }
             }
@@ -1155,16 +1173,17 @@ public class Game1 : Game
             Vector2 offset = screenCenter - _player.Position;
 
             _galaxyRenderer.DrawStarfield(_starfield, gameTime, offset, ScreenWidth, ScreenHeight);
+            var activeAttacks = _attackManager.ActiveAttacks.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
             _galaxyRenderer.DrawConnectionLines(_galaxy, _routeManager, _player, gameTime,
-                _attackManager.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                activeAttacks,
                 offset, ScreenWidth, ScreenHeight, _isTraveling, _selectedConnectionIndex);
             _galaxyRenderer.DrawSystems(_galaxy, _player, gameTime,
-                _attackManager.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                activeAttacks,
                 offset, ScreenWidth, ScreenHeight);
             _galaxyRenderer.DrawShip(screenCenter, _player, _galaxy, _routeManager,
                 _isTraveling, _travelStartPos, _travelEndPos, _selectedConnectionIndex);
             _galaxyRenderer.DrawHUD(_player, _routeManager, _galaxy, gameTime,
-                _attackManager.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                activeAttacks,
                 _galaxyPlayerPos, _aiManager?.UseLlm ?? false,
                 _isTraveling, _travelDestId, _travelLerp, _selectedConnectionIndex,
                 ScreenWidth, ScreenHeight);
@@ -1172,12 +1191,12 @@ public class Game1 : Game
             if (_currentMenu != MenuType.None)
             {
                 if (_currentMenu == MenuType.Controls)
-                    _menuRenderer.DrawControls(_menuSelection, _controlsScroll, ScreenWidth, ScreenHeight);
+                    _menuRenderer.DrawControls(gameTime, ref _controlsScroll, ScreenWidth, ScreenHeight);
                 else
                     _menuRenderer.DrawMenu(_currentMenu.ToString(), _menuSystem, _menuSelection,
                         _priceScroll, _systemInfoScroll, ref _systemInfoMaxScroll,
                         _player, _galaxy, _routeManager, gameTime,
-                        _attackManager.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                        _attackManager.ActiveAttacks.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
                         ScreenWidth, ScreenHeight);
             }
         }
@@ -1189,12 +1208,12 @@ public class Game1 : Game
             if (_currentMenu != MenuType.None)
             {
                 if (_currentMenu == MenuType.Controls)
-                    _menuRenderer.DrawControls(_menuSelection, _controlsScroll, ScreenWidth, ScreenHeight);
+                    _menuRenderer.DrawControls(gameTime, ref _controlsScroll, ScreenWidth, ScreenHeight);
                 else
                     _menuRenderer.DrawMenu(_currentMenu.ToString(), _menuSystem, _menuSelection,
                         _priceScroll, _systemInfoScroll, ref _systemInfoMaxScroll,
                         _player, _galaxy, _routeManager, gameTime,
-                        _attackManager?.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                        _attackManager?.ActiveAttacks.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()) ?? new Dictionary<string, List<AttackState>>(),
                         ScreenWidth, ScreenHeight);
             }
         }
@@ -1205,7 +1224,7 @@ public class Game1 : Game
             _overlayRenderer.DrawSystemMapOverlay(gameTime, _player, _galaxy, _systemScene!, ScreenWidth, ScreenHeight);
         else if (_overlay == Overlay.GalaxyMap)
             _overlayRenderer.DrawGalaxyMapOverlay(gameTime, _player, _galaxy, _routeManager,
-                _attackManager?.ActiveAttacks as Dictionary<string, List<AttackState>> ?? new(),
+                _attackManager?.ActiveAttacks.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()) ?? new Dictionary<string, List<AttackState>>(),
                 ScreenWidth, ScreenHeight);
         else if (_overlay == Overlay.Inventory)
             _overlayRenderer.DrawInventoryOverlay(_player, _galaxy, gameTime,
@@ -1213,14 +1232,14 @@ public class Game1 : Game
                 _equipSelectCursor, _invMsgText, _invMsgTimer, ScreenWidth, ScreenHeight);
 
         if (_showQuestLog)
-            _overlayRenderer.DrawQuestLog(_galaxy, _questLogSelection, ScreenWidth, ScreenHeight);
+            _overlayRenderer.DrawQuestLog(gameTime, _galaxy, _player, _questLogSelection, ScreenWidth, ScreenHeight);
 
         if (_showBroadcastDialog)
             _overlayRenderer.DrawBroadcastDialog(_pendingBroadcasts, gameTime,
                 _broadcastScroll, _broadcastTab, ScreenWidth, ScreenHeight);
 
         if (_showQuestDialog && _currentQuestDialog != null)
-            _overlayRenderer.DrawQuestDialog(_currentQuestDialog, ref _questDialogWrappedLines,
+            _overlayRenderer.DrawQuestDialog(gameTime, _currentQuestDialog, ref _questDialogWrappedLines,
                 ref _questDialogScroll, ScreenWidth, ScreenHeight);
 
         _spriteBatch.End();
